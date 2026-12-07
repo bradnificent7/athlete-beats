@@ -11,6 +11,8 @@ import UserSearch from "./UserSearch";
 import VerifyBanner from "./VerifyBanner";
 import NotificationBell from "./NotificationBell";
 import useConversations from "../hooks/useConversations";
+import usePresenceHeartbeat from "../hooks/usePresenceHeartbeat";
+import OnlineNow from "./OnlineNow";
 
 const AppLayout = ({ children }) => {
   const { user } = useAuth();
@@ -18,6 +20,7 @@ const AppLayout = ({ children }) => {
   const { current, playing, toggle, next, prevTrack, seekBy, docked, toggleDock, repeat, cycleRepeat } = usePlayer();  
   const profile = useProfile();
   const { unreadCount: unreadMsgs } = useConversations();
+  usePresenceHeartbeat();
 
   const displayName =
     profile?.displayName ||
@@ -136,17 +139,7 @@ const AppLayout = ({ children }) => {
           </button>
 
           {/* Online friends */}
-          {sidebarOpen && (
-            <div className="sidebar-online">
-              <p className="sidebar-section-label">Online Now</p>
-              {["LeBron J.", "Steph C.", "Travis S."].map((name) => (
-                <div key={name} className="online-user">
-                  <div className="online-dot" />
-                  <span>{name}</span>
-                </div>
-              ))}
-            </div>
-          )}
+          {sidebarOpen && <OnlineNow />}
         </aside>
 
                 <main className="main-content">

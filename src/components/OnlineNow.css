@@ -1,0 +1,6 @@
+a.online-user {
+  text-decoration: none; color: inherit; cursor: pointer;
+  border-radius: 8px; padding: 4px 6px; margin: 0 -6px;
+}
+a.online-user:hover { background: rgba(255,255,255,.07); }
+.online-empty { font-size: .8rem; opacity: .6; margin: 4px 0; }
