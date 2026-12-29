@@ -9,7 +9,7 @@ import {
   updateProfile,
   sendPasswordResetEmail,
 } from "firebase/auth";
-import { doc, setDoc, getDoc } from "firebase/firestore";
+import { doc, getDoc, runTransaction } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import "./Login.css";
 import { Link } from "react-router-dom";
@@ -88,29 +88,39 @@ const Login = () => {
   // ── Create a profile ONCE. Never overwrites an existing one. ──
   const saveUserRole = async (user, uname) => {
     const ref = doc(db, "users", user.uid);
-    const existing = await getDoc(ref);
-    if (existing.exists()) return;
+    const randomHandle = () => "user" + Math.random().toString(36).slice(2, 8).padEnd(6, "0");
+    let handle = (uname || randomHandle()).toLowerCase();
 
-    const handle = (
-      uname || "user" + Math.random().toString(36).slice(2, 8)
-    ).toLowerCase();
+    // Save the profile and claim the username together, or neither.
+    // If someone took the name first, try again with a random one.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const tryHandle = handle;
+      const result = await runTransaction(db, async (tx) => {
+        const existing = await tx.get(ref);
+        if (existing.exists()) return "exists";
 
-    await setDoc(ref, {
-      username: handle,
-      displayName: handle,
-      role: role,
-      roles: [role],
-      createdAt: new Date(),
-      bio: "",
-      followers: 0,
-      following: 0,
-    });
+        const claimRef = doc(db, "usernames", tryHandle);
+        const claim = await tx.get(claimRef);
+        if (claim.exists() && claim.data().uid !== user.uid) return "taken";
 
-    try {
-      await setDoc(doc(db, "usernames", handle), { uid: user.uid });
-    } catch (e) {
-      // handle already claimed, profile still works
+        if (!claim.exists()) tx.set(claimRef, { uid: user.uid });
+        tx.set(ref, {
+          username: tryHandle,
+          usernameLower: tryHandle,
+          displayName: tryHandle,
+          role: role,
+          roles: [role],
+          createdAt: new Date(),
+          bio: "",
+          followers: 0,
+          following: 0,
+        });
+        return "saved";
+      });
+      if (result !== "taken") return;
+      handle = randomHandle();
     }
+    throw new Error("Couldn't set up your username. Please try again.");
   };
 
   // ── Email sign in / sign up ──

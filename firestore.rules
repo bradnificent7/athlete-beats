@@ -13,12 +13,28 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
+    // True only if this username is claimed by this user.
+    // getAfter() looks at the claim as it will be once this save finishes,
+    // so the claim and the profile can be saved together.
+    function ownsUsername(uid, name) {
+      return name is string
+        && name.matches('^[a-z0-9_.]{3,20}$')
+        && getAfter(/databases/$(database)/documents/usernames/$(name)).data.uid == uid;
+    }
+
+    // The search copy of the name has to match the real one
+    function usernameIsReal(uid, data) {
+      return ownsUsername(uid, data.username)
+        && data.get('usernameLower', data.username) == data.username;
+    }
+
     // Profiles: any signed-in user can read; only the owner can write
     match /users/{uid} {
       allow read: if request.auth != null;
 
             allow create: if request.auth != null
         && request.auth.uid == uid
+        && usernameIsReal(uid, request.resource.data)
         && request.resource.data.followers == 0
         && request.resource.data.following == 0
         && !request.resource.data.keys().hasAny(['verified', 'verifiedRole', 'verifiedAt', 'banned']);
@@ -26,7 +42,11 @@ service cloud.firestore {
       allow update: if request.auth != null
         && request.auth.uid == uid
         && !request.resource.data.diff(resource.data).affectedKeys()
-             .hasAny(['followers', 'following', 'createdAt', 'verified', 'verifiedRole', 'verifiedAt', 'banned']);
+             .hasAny(['followers', 'following', 'createdAt', 'verified', 'verifiedRole', 'verifiedAt', 'banned'])
+        // changing your username only works if you claimed the new one
+        && (!request.resource.data.diff(resource.data).affectedKeys()
+               .hasAny(['username', 'usernameLower'])
+            || usernameIsReal(uid, request.resource.data));
 
       // admins can only change the badge fields
       allow update: if isAdmin()
@@ -102,10 +122,14 @@ match /notifications/{nid} {
       allow create: if request.auth != null
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid'])
-        && name.matches('^[a-z0-9_.]{3,20}$');
+        && name.matches('^[a-z0-9_.]{3,20}$')
+        // you can only claim the name your profile uses, so one name per account
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == name;
 
+      // you can only let go of a name your profile no longer uses
       allow delete: if request.auth != null
-        && resource.data.uid == request.auth.uid;
+        && resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username != name;
 
       allow update: if false;
     }
